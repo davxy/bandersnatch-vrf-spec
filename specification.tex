@@ -267,24 +267,17 @@ HashToCurve & 0x60 & Hash-to-curve domain separation \\
 \begin{itemize}
 \tightlist
 \item
-  \(\texttt{enc\_scalar}(s \in \bold{F})\): Encodes a scalar into 32
-  octets in little-endian representation.
+  \(\texttt{enc\_scalar}(s \in \bold{F}) \to \bold{\Sigma}^{32}\):
+  Encodes a scalar.
 \item
-  \(\texttt{dec\_scalar}(buf \in \bold{\Sigma}^{32})\): Interpret octet
-  string \(buf\) as a little-endian integer. MUST output ``INVALID'' if
-  the resulting value is \(\geq r\).
+  \(\texttt{dec\_scalar}(buf \in \bold{\Sigma}^{32}) \to \bold{F}\):
+  Decodes a scalar, or outputs ``INVALID''.
 \item
-  \(\texttt{enc\_point}(P \in \bold{G})\): Encodes a point in compressed
-  form. The \(y\) coordinate is serialized in little-endian and the most
-  significant bit of the last octet encodes the sign of the
-  \(x\)-coordinate. This gives \texttt{ptLen} = \texttt{fLen} = \(32\).
+  \(\texttt{enc\_point}(P \in \bold{G}) \to \bold{\Sigma}^{32}\):
+  Encodes a point. This gives \texttt{ptLen} = \texttt{fLen} = \(32\).
 \item
-  \(\texttt{dec\_point}(buf \in \bold{\Sigma}^{32})\): Interpret octet
-  string \(buf\) as a compressed point. Mask the sign bit from the last
-  octet and interpret the result as a little-endian integer. MUST output
-  ``INVALID'' if the resulting value is \(\geq q\). Otherwise,
-  decompress the point and MUST output ``INVALID'' if it does not decode
-  to a point on the prime subgroup \(\bold{G}\).
+  \(\texttt{dec\_point}(buf \in \bold{\Sigma}^{32}) \to \bold{G}\):
+  Decodes a point, or outputs ``INVALID''.
 \item
   \(\texttt{dec\_scalar\_mod}(buf \in \bold{\Sigma}^*)\): Interpret
   octet string \(buf\) as a little-endian integer and reduce modulo the
@@ -294,9 +287,75 @@ HashToCurve & 0x60 & Hash-to-curve domain separation \\
   as an 8-byte little-endian octet string.
 \end{itemize}
 
+The encodings of this suite are given in Appendix A.3.
+
+\textbf{Decoding rules}:
+
+\begin{itemize}
+\tightlist
+\item
+  A decoder accepts exactly one encoding of each value.
+  \(\texttt{dec\_scalar}\) MUST output ``INVALID'' unless
+  \(\texttt{enc\_scalar}(\texttt{dec\_scalar}(buf)) = buf\), and
+  \(\texttt{dec\_point}\) MUST output ``INVALID'' unless
+  \(\texttt{enc\_point}(\texttt{dec\_point}(buf)) = buf\).
+\item
+  \(\texttt{dec\_point}\) MUST output ``INVALID'' if \(buf\) does not
+  decode to a point of \(\bold{G}\).
+\item
+  Every point and scalar that a procedure receives from an untrusted
+  source (e.g. another party) MUST be decoded with
+  \(\texttt{dec\_point}\) or \(\texttt{dec\_scalar}\): public keys, VRF
+  output points, proof fields and the revealed blinding factor (section
+  4.3). The Tiny VRF challenge \(c\) has its own encoding (section 2).
+  If a decoder outputs ``INVALID'', the procedure MUST output \(\bot\).
+  \(\texttt{dec\_scalar\_mod}\) MUST NOT be used for these values: it is
+  only for transcript output and key seeds.
+\item
+  The VRF input points MUST NOT be taken from an untrusted source. The
+  verifier MUST derive them from the input data (section 1.6.2).
+\item
+  A decoder of an aggregate type MUST split its input at the field
+  lengths and decode each field. It MUST output ``INVALID'' if the
+  length of the input is not the sum of the field lengths.
+\end{itemize}
+
+\textbf{Proofs and signatures}:
+
 Aggregate types (e.g.~proofs) MUST be encoded as the concatenation of
 their individual fields in the order given by the structure definition,
 without any separator.
+
+A \emph{VRF signature} carries the VRF output points of the I/O pairs
+together with the proof:
+
+\[\sigma = \texttt{enc\_point}(O_0) \;\Vert\; \cdots \;\Vert\; \texttt{enc\_point}(O_{n-1}) \;\Vert\; \texttt{enc}(\pi)\]
+
+The output points are in the order of the I/O pairs, and
+\(\texttt{enc}(\pi)\) is the encoding of the proof of the scheme. With
+\(n = 0\), \(\sigma\) is the proof alone. The input points are not part
+of \(\sigma\). The proof encodings are:
+
+\begin{itemize}
+\tightlist
+\item
+  Tiny VRF, \(\pi = (c, s)\): \(c \;\Vert\; \texttt{enc\_scalar}(s)\),
+  with \(c\) as in section 2.
+\item
+  Thin VRF, \(\pi = (R, s)\):
+  \(\texttt{enc\_point}(R) \;\Vert\; \texttt{enc\_scalar}(s)\).
+\item
+  Pedersen VRF, \(\pi = (\bar{Y}, R, O_k, s, s_b)\):
+  \(\texttt{enc\_point}\) of \(\bar{Y}\), \(R\) and \(O_k\), then
+  \(\texttt{enc\_scalar}\) of \(s\) and \(s_b\).
+\item
+  Ring VRF, \(\pi = (\pi_p, \pi_r)\):
+  \(\texttt{enc}(\pi_p) \;\Vert\; \texttt{enc}(\pi_r)\), where \(\pi_p\)
+  is the Pedersen VRF proof (section 5.1), encoded as above, and
+  \(\pi_r\) is the ring proof, encoded as in Appendix A.3.
+\end{itemize}
+
+The lengths are given in Appendix A.3.
 
 \subsection{1.6. Procedures}\label{procedures}
 
@@ -1308,7 +1367,7 @@ following configuration specializes it for this scheme:
   \begin{itemize}
   \tightlist
   \item
-    \(\mathbb{G_1}\): BLS12-381 prime order subgroup.
+    \(\mathbb{G}_1\): BLS12-381 prime order subgroup.
   \item
     \(\mathbb{F}\): BLS12-381 scalar field.
   \item
@@ -1404,8 +1463,8 @@ they are not compatible with this configuration.
   \(\pi_p \in (\bold{G}, \bold{G}, \bold{G}, \bold{F}, \bold{F})\):
   Pedersen proof.
 \item
-  \(\pi_r \in ((G_1)^4, (\bold{F})^7, G_1, \bold{F}, G_1, G_1)\): Ring
-  proof.
+  \(\pi_r \in ((\mathbb{G}_1)^4, (\mathbb{F})^7, \mathbb{G}_1, \mathbb{F}, \mathbb{G}_1, \mathbb{G}_1)\):
+  Ring proof.
 \end{itemize}
 
 \textbf{Steps}:
@@ -1439,10 +1498,10 @@ and \(Ring.verify\) are defined in
   \(\pi_p \in (\bold{G}, \bold{G}, \bold{G}, \bold{F}, \bold{F})\):
   Pedersen proof.
 \item
-  \(\pi_r \in ((G_1)^4, (\bold{F})^7, G_1, \bold{F}, G_1, G_1)\): Ring
-  proof.
+  \(\pi_r \in ((\mathbb{G}_1)^4, (\mathbb{F})^7, \mathbb{G}_1, \mathbb{F}, \mathbb{G}_1, \mathbb{G}_1)\):
+  Ring proof.
 \item
-  \(V \in (G_1)^3\): Ring verifier (pre-processed commitment).
+  \(V \in (\mathbb{G}_1)^3\): Ring verifier (pre-processed commitment).
 \end{itemize}
 
 \textbf{Output}:
@@ -1479,12 +1538,13 @@ knowledge of an opening of \(\bar{Y}\), not ring membership.
 \section{Appendix A. Suite
 Instantiation}\label{appendix-a.-suite-instantiation}
 
-The following define the transcript (section 1.6.1) and the
-\(\texttt{hash\_to\_curve}\) function (section 1.6.2) of this suite.
-Both are part of \(\texttt{suite\_id}\) (section 1.4). Another
-construction changes the challenges, and for
-\(\texttt{hash\_to\_curve}\) also the VRF outputs. It is a different
-suite and needs a different \(\texttt{suite\_id}\).
+The following define the transcript (section 1.6.1), the
+\(\texttt{hash\_to\_curve}\) function (section 1.6.2) and the codec
+(section 1.5) of this suite. All three are part of
+\(\texttt{suite\_id}\) (section 1.4). Another construction changes the
+challenges, and for \(\texttt{hash\_to\_curve}\) and the codec also the
+VRF outputs. It is a different suite and needs a different
+\(\texttt{suite\_id}\).
 
 \subsection{A.1. Transcript
 Construction}\label{a.1.-transcript-construction}
@@ -1547,6 +1607,102 @@ The domain separation tag is:
 i.e.~the 27-byte \(\texttt{suite\_id}\) string concatenated with the
 single \(\texttt{HashToCurve}\) tag byte (0x60). This matches the
 per-operation tagging used elsewhere in the protocol.
+
+\subsection{A.3. Codec}\label{a.3.-codec}
+
+Instantiation of the codec (section 1.5). The decoding rules of section
+1.5 apply to every decoder below.
+
+\textbf{Scalars of \(\bold{F}\)}:
+
+\begin{itemize}
+\tightlist
+\item
+  \(\texttt{enc\_scalar}(s)\): \(s\) as a 32-octet little-endian
+  integer.
+\item
+  \(\texttt{dec\_scalar}(buf)\): Interpret \(buf\) as a little-endian
+  integer. Output ``INVALID'' if the value is \(\geq r\).
+\end{itemize}
+
+\textbf{Points of \(\bold{G}\)}: the compressed form of \(P = (x, y)\).
+
+\begin{itemize}
+\tightlist
+\item
+  \(\texttt{enc\_point}(P)\): \(y\) as a 32-octet little-endian integer,
+  with the most significant bit of the last octet set to
+  \(\texttt{sgn}(x)\). Here \(\texttt{sgn}(x) = 1\) if and only if
+  \(x > (q - 1) / 2\), with \(x\) taken as an integer in \([0, q)\). The
+  identity \((0, 1)\) is encoded as the octet \texttt{01} followed by 31
+  zero octets.
+\item
+  \(\texttt{dec\_point}(buf)\): Take the most significant bit of the
+  last octet as \(sign\), clear it, and interpret the result as a
+  little-endian integer \(y\). Output ``INVALID'' if \(y \geq q\), if no
+  \(x\) satisfies the curve equation (section 1.1) for \(y\), if
+  \(x = 0\) and \(sign = 1\), or if \((x, y) \notin \bold{G}\).
+  Otherwise output the point \((x, y)\) with \(\texttt{sgn}(x) = sign\).
+\end{itemize}
+
+\textbf{Elements of the ring proof} (section 5), where \(\mathbb{F}\)
+has order \(q\) and \(p\) is the order of the BLS12-381 base field:
+
+\begin{itemize}
+\tightlist
+\item
+  \(\texttt{enc\_g1}(P \in \mathbb{G}_1)\): 48 octets, the compressed
+  form of the Zcash BLS12-381 serialization. The \(x\) coordinate is a
+  big-endian integer, and the 3 most significant bits of the first octet
+  are flags: bit 7 is 1 (compressed form), bit 6 is 1 if and only if
+  \(P\) is the identity, and bit 5 is 1 if and only if \(P\) is not the
+  identity and \(y > (p - 1) / 2\). The identity is encoded as the octet
+  \texttt{c0} followed by 47 zero octets.
+\item
+  \(\texttt{dec\_g1}(buf \in \bold{\Sigma}^{48})\): The inverse of
+  \(\texttt{enc\_g1}\). Output ``INVALID'' unless
+  \(\texttt{enc\_g1}(\texttt{dec\_g1}(buf)) = buf\), and if the point is
+  not in \(\mathbb{G}_1\).
+\item
+  \(\texttt{enc\_fq}(v \in \mathbb{F})\): \(v\) as a 32-octet
+  little-endian integer.
+\item
+  \(\texttt{dec\_fq}(buf \in \bold{\Sigma}^{32})\): Interpret \(buf\) as
+  a little-endian integer. Output ``INVALID'' if the value is
+  \(\geq q\).
+\end{itemize}
+
+\textbf{Ring proof and ring verifier}: with the names of
+\href{https://github.com/davxy/ring-proof-spec}{VG24} {[}5{]},
+
+\begin{itemize}
+\tightlist
+\item
+  \(\pi_r = (C_b, C_{acc_{ip}}, C_{acc_x}, C_{acc_y}, p_{x,\zeta}, p_{y,\zeta}, \sigma_\zeta, b_\zeta, acc_{ip,\zeta}, acc_{x,\zeta}, acc_{y,\zeta}, C_q, l_{\zeta\omega}, \Pi_\zeta, \Pi_{\zeta\omega})\)
+  is encoded as the concatenation of its fields in this order, the
+  points of \(\mathbb{G}_1\) with \(\texttt{enc\_g1}\) and the elements
+  of \(\mathbb{F}\) with \(\texttt{enc\_fq}\) (592 octets).
+\item
+  \(V = (C_{p_x}, C_{p_y}, C_\sigma)\) is encoded as
+  \(\texttt{enc\_g1}(C_{p_x}) \;\Vert\; \texttt{enc\_g1}(C_{p_y}) \;\Vert\; \texttt{enc\_g1}(C_\sigma)\)
+  (144 octets).
+\end{itemize}
+
+\textbf{Lengths} in octets, for a signature with \(n\) I/O pairs
+(section 1.5):
+
+\begin{longtable}[]{@{}llll@{}}
+\toprule\noalign{}
+Scheme & Proof & Signature & Signature, \(n = 1\) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tiny VRF & 48 & \(32 \cdot n + 48\) & 80 \\
+Thin VRF & 64 & \(32 \cdot n + 64\) & 96 \\
+Pedersen VRF & 160 & \(32 \cdot n + 160\) & 192 \\
+Ring VRF & 752 & \(32 \cdot n + 752\) & 784 \\
+\end{longtable}
 
 \section{Appendix B. Recommendations}\label{appendix-b.-recommendations}
 
