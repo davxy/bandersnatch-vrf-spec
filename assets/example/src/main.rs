@@ -70,7 +70,7 @@ impl Prover {
     pub fn new(ring: Vec<PublicKey>, prover_idx: usize) -> Self {
         Self {
             prover_idx,
-            secret: SecretKey::from_seed(seed_from_index(prover_idx)),
+            secret: SecretKey::from_seed(seed_from_index(prover_idx)).with_hedged_nonce(),
             ring,
         }
     }

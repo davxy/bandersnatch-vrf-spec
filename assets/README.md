@@ -119,5 +119,8 @@ The two paths give the same VRF output hash, and the program asserts it. The rin
 holds the padding point at two positions, which shows that a padding point can
 replace an unused key.
 
+The prover key is hedged (`SecretKey::with_hedged_nonce`), so the proofs of both
+signatures change at each run. The VRF outputs do not change.
+
 `example/data/` holds a second copy of the two `2-11` files, because the program
 reads the reference string relative to `CARGO_MANIFEST_DIR`.

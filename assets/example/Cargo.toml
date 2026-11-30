@@ -5,5 +5,15 @@ edition = "2024"
 publish =  false
 
 [dependencies]
-ark-vrf = { version = "0.7.0", features = ["bandersnatch", "ring", "asm"] }
+ark-vrf = { version = "0.7.0", features = [
+    "bandersnatch",
+    # Ring VRF.
+    "ring",
+    # `SecretKey::with_hedged_nonce`: random octets in the nonces against fault attacks.
+    # Proofs of a hedged key are not deterministic.
+    "hedged-nonce",
+    # Two random shares for each secret scalar multiplication, against side channels, at
+    # twice the cost. Proofs do not change. The ring proof backend does not use it.
+    "secret-split",
+] }
 hex = "0.4.3"
