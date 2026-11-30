@@ -3,7 +3,7 @@ title: Bandersnatch VRF-AD Specification
 author:
   - Davide Galassi
   - Seyed Hosseini
-date: 25 Nov 2026 - Draft 37
+date: 30 Nov 2026 - Draft 37
 ---
 
 \newcommand{\G}{\bold{G}}
