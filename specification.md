@@ -407,8 +407,9 @@ into a single check that collapses when all points are multiples of $G$.
 $\texttt{challenge\_len}$ bytes from the transcript. Since $2^{8 \cdot \texttt{challenge\_len}} < r$,
 no modular reduction occurs and $c$ is encoded as its raw $\texttt{challenge\_len}$-byte
 little-endian representation. The scalar $s$ is encoded via $\texttt{enc\_scalar}$ (32 bytes).
-The total proof size is $\texttt{challenge\_len} + 32$ bytes. Verifiers MUST reject
-proofs where $c \geq 2^{8 \cdot \texttt{challenge\_len}}$.
+The total proof size is $\texttt{challenge\_len} + 32$ bytes. A verifier decodes
+$c$ as a $\texttt{challenge\_len}$-byte little-endian integer, and $s$ with
+$\texttt{dec\_scalar}$ (section 1.5).
 
 ## 2.1. Prove
 
@@ -966,6 +967,17 @@ apply to every decoder below.
   Output "INVALID" if $y \geq q$, if no $x$ satisfies the curve equation
   (section 1.1) for $y$, if $x = 0$ and $sign = 1$, or if $(x, y) \notin \G$.
   Otherwise output the point $(x, y)$ with $\texttt{sgn}(x) = sign$.
+
+The test $(x, y) \in \G$ MUST give an answer for every point $P$ of the curve.
+The twisted Edwards addition law of Bandersnatch is incomplete: $a$ is not a
+square in the base field, and two points of order 2 lie at infinity. If $P$ is
+in a coset of $\G$ by one of these points, $r \cdot P$ is a point at infinity,
+and an affine computation of $r \cdot P$ divides by zero. A computation that
+reduces the scalar modulo $r$ gives $0 \cdot P = \mathcal{O}$ and accepts every
+point. A test that gives an answer for every point: compute $r \cdot P$ with
+the integer $r$ in extended coordinates $(X : Y : T : Z)$ with the unified
+addition formulas, and accept if and only if $X = 0$, $T = 0$ and
+$Y = Z \neq 0$.
 
 **Elements of the ring proof** (section 5), where $\mathbb{F}$ has order $q$ and
 $p$ is the order of the BLS12-381 base field:
