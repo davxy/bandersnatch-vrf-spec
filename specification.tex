@@ -1304,9 +1304,13 @@ following configuration specializes it for this scheme:
   \item
     \href{https://crates.io/crates/ark-transcript}{\texttt{ark-transcript}}.
   \item
-    Begin with empty transcript and ``ring-proof'' label.
+    Begin with a transcript labeled with \texttt{suite\_id}.
   \item
-    Push \(R\) to the transcript after instancing.
+    When the ring prover or verifier is created, append the verifier key
+    (the KZG verifier key and \(V\)) with the label \texttt{vk}.
+  \item
+    For each proof, append the key commitment \(\bar{Y}\) with the label
+    \texttt{instance}, before the column commitments.
   \end{itemize}
 \item
   Accumulator base point \(S \in \bold{G}\) is defined as:

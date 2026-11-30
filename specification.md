@@ -694,8 +694,11 @@ The following configuration specializes it for this scheme:
 
 - **Fiat-Shamir Transform**
   - [`ark-transcript`](https://crates.io/crates/ark-transcript).
-  - Begin with empty transcript and "ring-proof" label.
-  - Push $R$ to the transcript after instancing.
+  - Begin with a transcript labeled with `suite_id`.
+  - When the ring prover or verifier is created, append the verifier key (the KZG
+    verifier key and $V$) with the label `vk`.
+  - For each proof, append the key commitment $\bar{Y}$ with the label `instance`,
+    before the column commitments.
 
 
 - Accumulator base point $S \in \G$ is defined as:
