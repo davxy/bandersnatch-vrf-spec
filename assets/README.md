@@ -10,15 +10,15 @@ Support files for the Bandersnatch VRF specification.
 
 ## vectors/
 
-One file per scheme. Each file holds 7 test vectors. Appendix C of
+One file per scheme. Each file holds 7 test vectors. Appendix D of
 `specification.md` prints the same values and gives the field schema.
 
 | File | Scheme | Spec sections |
 | --- | --- | --- |
-| `bandersnatch_sha-512_ell2_tiny.json` | Tiny VRF | 2, C.1 |
-| `bandersnatch_sha-512_ell2_thin.json` | Thin VRF | 3, C.2 |
-| `bandersnatch_sha-512_ell2_pedersen.json` | Pedersen VRF | 4, C.3 |
-| `bandersnatch_sha-512_ell2_ring.json` | Ring VRF | 5, C.4 |
+| `bandersnatch_sha-512_ell2_tiny.json` | Tiny VRF | 2, D.1 |
+| `bandersnatch_sha-512_ell2_thin.json` | Thin VRF | 3, D.2 |
+| `bandersnatch_sha-512_ell2_pedersen.json` | Pedersen VRF | 4, D.3 |
+| `bandersnatch_sha-512_ell2_ring.json` | Ring VRF | 5, D.4 |
 
 All values are hex strings with no `0x` prefix. The `comment` field names the
 suite and the vector index.
@@ -27,7 +27,7 @@ suite and the vector index.
 byte-identical to the same-named files in `data/vectors/` of that crate.
 
 In the Pedersen and Ring files, the `blinding` field is the Pedersen blinding
-factor of Appendix A.4. That factor is deterministic by design. It differs from
+factor of Appendix B.2. That factor is deterministic by design. It differs from
 the column blinding of the ring proof, below.
 
 ### Ring vectors: the prover runs with no blinding
@@ -41,7 +41,7 @@ random proof cannot serve as a test vector.
 
 The shipped ring vectors come from a prover with blinding off. The zk rows hold
 zeros in place of random values. `ark-vrf` exposes this as
-`RingContext::new_without_blinding`. Appendix C.4 of `specification.md` records
+`RingContext::new_without_blinding`. Appendix D.4 of `specification.md` records
 the same fact.
 
 The result:
@@ -65,7 +65,7 @@ Another domain gives other `ring_pks_com` and `ring_proof` values (section 5).
 
 KZG structured reference strings over BLS12-381, for the ring proof of section 5.
 The parameters come from the Zcash powers of tau ceremony, as section 5 and
-Appendix C.4 state:
+Appendix D.4 state:
 <https://zfnd.org/conclusion-of-the-powers-of-tau-ceremony>.
 
 | File | G1 powers | Domain | Max ring size | Bytes |

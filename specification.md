@@ -56,6 +56,9 @@ relation.
 - $o \in \S^k$: VRF output hash.
 - $T$: Transcript state.
 
+The secret key $x$ MUST be kept secret and MUST be uniformly distributed in
+$\F \setminus \{0\}$. Appendix B.3 gives a recommended derivation from a seed.
+
 The *group generator* $G \in \G$ is defined as:
 $$\footnotesize\begin{aligned}
 x &= 18886178867200960497001835917649091219057080094937609519140440539760939937304 \\
@@ -86,7 +89,7 @@ via $\texttt{enc\_64}$ in the VRF transcript (section 1.6.5).
 - `suite_id` = `"Bandersnatch-SHA512-ELL2-v1"` — the 27-byte ASCII string identifying
   the cipher suite. It bundles several tightly-coupled choices: curve (Bandersnatch
   in Twisted Edwards form), transcript construction (HashTranscript over SHA-512),
-  nonce algorithm (RFC-8032 inspired), challenge derivation (transcript squeeze),
+  challenge derivation (transcript squeeze),
   point encoding (compressed little-endian), hash-to-curve (Elligator 2 random
   oracle), and security level (128-bit). Bump the trailing version suffix when
   any of these changes.
@@ -108,6 +111,7 @@ Domain separation tags used throughout the protocol:
 | NonceExpand | 0x10 | Nonce secret expansion |
 | Nonce | 0x11 | Nonce derivation |
 | PedersenBlinding | 0x12 | Pedersen blinding factor |
+| NonceHedge | 0x13 | Hedge randomness (Appendix B.4) |
 | PointToHash | 0x20 | VRF output hashing |
 | Delinearize | 0x30 | Delinearization scalars |
 | Challenge | 0x40 | Challenge derivation |
@@ -277,9 +281,8 @@ T = &\; \texttt{suite\_id} \;\Vert\; scheme \\
 
 ### 1.6.6. Nonce
 
-Deterministic nonce generation inspired by [RFC-8032] section 5.1.6. The
-transcript carries shared state from $\texttt{vrf\_transcript}$, binding the
-nonce to the I/O pairs and additional data.
+Derives the nonce scalar of a proof from a secret scalar ($x$, or the blinding
+factor $b$) and the transcript state.
 
 **Input**:
 
@@ -290,19 +293,16 @@ nonce to the I/O pairs and additional data.
 
 - $k \in \F$: Nonce scalar.
 
-**Steps**:
+**Requirements**:
 
-1. $T' \gets T.\texttt{clone}()$
-2. $T'.\texttt{absorb}(\texttt{NonceExpand} \;\Vert\; \texttt{enc\_scalar}(d))$
-3. $h \gets T'.\texttt{squeeze}(64)$
-4. $T.\texttt{absorb}(\texttt{Nonce} \;\Vert\; h)$
-5. $k \gets \texttt{dec\_scalar\_mod}(T.\texttt{squeeze}(\text{expanded\_scalar\_len}))$
-6. If $k = 0$: abort (implementation error; probability $\approx 2^{-253}$).
+- $k$ MUST be kept secret and MUST be uniformly distributed in $\F$.
+- A nonce MUST NOT be used in two proofs with different challenges. The
+  responses $s = k + c \cdot d$ and $s' = k + c' \cdot d$ with $c \neq c'$
+  disclose $d$.
 
-**Transcript** (where $T_{in}$ is the caller-supplied state):
-
-- $T' = T_{in} \;\Vert\; \texttt{NonceExpand} \;\Vert\; \texttt{enc\_scalar}(d)$
-- $T = T_{in} \;\Vert\; \texttt{Nonce} \;\Vert\; h$
+A verifier cannot see how $k$ was made: every procedure that meets these
+requirements gives proofs that verify. Appendix B.1 gives a recommended
+deterministic procedure, and Appendix B.4 a hedged variant.
 
 ### 1.6.7. Challenge
 
@@ -328,6 +328,29 @@ squeezing.
 **Transcript** (where $T_{in}$ is the caller-supplied state):
 
 - $T = T_{in} \;\Vert\; \texttt{Challenge} \;\Vert\; \texttt{enc\_point}(P_0) \;\Vert\; \cdots \;\Vert\; \texttt{enc\_point}(P_{m-1})$
+
+### 1.6.8. Blinding
+
+Derives the Pedersen VRF blinding factor (section 4.1, step 2) from the secret
+key and the transcript state.
+
+**Input**:
+
+- $x \in \F$: Secret scalar.
+- $T$: Transcript state (from $\texttt{vrf\_transcript}$, section 4.1 step 1).
+
+**Output**:
+
+- $b \in \F$: Blinding factor scalar.
+
+**Requirements**:
+
+- $b$ MUST be kept secret and MUST be uniformly distributed in $\F$. The
+  commitment $\bar{Y} = x \cdot G + b \cdot B$ hides $x$ only under this
+  condition, and $b$ is the witness of the ring proof (section 5.1).
+
+A verifier cannot see how $b$ was made. Appendix B.2 gives a recommended
+deterministic procedure, and Appendix B.4 a hedged variant.
 
 # 2. Tiny VRF
 
@@ -543,7 +566,7 @@ as described in Appendix A.2 with input the string: `"pedersen-blinding"`.
 **Steps**:
 
 1. $T \gets \texttt{vrf\_transcript}(\texttt{PedersenVrf}, \overline{io}, ad)$
-2. $b \gets \texttt{blinding}(x, T.\texttt{clone}())$ (see Appendix A.4)
+2. $b \gets \texttt{blinding}(x, T.\texttt{clone}())$ (section 1.6.8)
 3. $\bar{Y} \gets x \cdot G + b \cdot B$
 4. $T.\texttt{absorb}(\texttt{enc\_point}(\bar{Y}))$
 5. $(I_m, O_m) \gets \texttt{delinearize}(\overline{io}, T.\texttt{clone}())$
@@ -584,7 +607,7 @@ The identity is a legal value for $R$ and $O_k$ and MUST NOT be rejected. Both
 are prover-chosen commitments and steps 6 and 7 are sound for any value of them.
 Both are the identity only when $k = 0$, which makes $s = c \cdot x$ and
 publishes the secret key. $O_k$ is also the identity for every honest proof with
-$n = 0$, where $I_m = \mathcal{O}$ (see Appendix B). A verifier that rejects
+$n = 0$, where $I_m = \mathcal{O}$ (see Appendix C). A verifier that rejects
 these values diverges from one that does not.
 
 ## 4.3. Unblinding
@@ -780,12 +803,13 @@ $Pedersen.verify$ alone proves knowledge of an opening of $\bar{Y}$, not ring
 membership.
 
 
-# Appendix A. Concrete Instantiations
+# Appendix A. Suite Instantiation
 
-The following are concrete instantiations of the abstract interfaces defined
-in the main specification. They are provided to enable interoperable
-implementations and reproducible test vectors. Alternative constructions
-that satisfy the same security requirements are equally valid.
+The following define the transcript (section 1.6.1) and the
+$\texttt{hash\_to\_curve}$ function (section 1.6.2) of this suite. Both are
+part of $\texttt{suite\_id}$ (section 1.4). Another construction changes the
+challenges, and for $\texttt{hash\_to\_curve}$ also the VRF outputs. It is a
+different suite and needs a different $\texttt{suite\_id}$.
 
 ## A.1. Transcript Construction
 
@@ -826,7 +850,7 @@ $\texttt{expand\_message\_xmd}$ has $L = 48$ octets, the expanded length of one
 field element $\lceil(\lceil\log_2(p)\rceil + 128) / 8\rceil$, and not
 $s_{in\_bytes} = 128$, the SHA-512 input block size. The expansion length is
 $2 \cdot L = 96$ octets. An implementation with the RFC prefix does not
-reproduce the constants of this document or the vectors of Appendix C.
+reproduce the constants of this document or the vectors of Appendix D.
 
 This is the random oracle (`_RO_`) construction: the input is hashed to two
 independent field elements, each is mapped to a curve point via Elligator 2,
@@ -842,7 +866,83 @@ i.e. the 27-byte $\texttt{suite\_id}$ string concatenated with the single
 $\texttt{HashToCurve}$ tag byte (0x60). This matches the per-operation
 tagging used elsewhere in the protocol.
 
-## A.3. Secret Key Generation
+# Appendix B. Recommendations
+
+This appendix is not normative. It gives deterministic procedures for the nonce
+(section 1.6.6), the blinding factor (section 1.6.8) and the secret key
+(section 1.2) that meet the requirements of those sections. An implementation
+can use other procedures that meet the same requirements, for example the
+hedged variant of Appendix B.4. Its proofs verify, but they do not reproduce the
+test vectors of Appendix D, which use Appendices B.1 and B.2 with no hedge
+randomness.
+
+## B.1. Nonce
+
+Deterministic nonce generation inspired by [RFC-8032] section 5.1.6. The
+transcript carries shared state from $\texttt{vrf\_transcript}$, binding the
+nonce to the I/O pairs and additional data.
+
+**Input**:
+
+- $d \in \F$: Secret scalar.
+- $T$: Transcript state.
+
+**Output**:
+
+- $k \in \F$: Nonce scalar.
+
+**Steps**:
+
+1. $T' \gets T.\texttt{clone}()$
+2. $T'.\texttt{absorb}(\texttt{NonceExpand} \;\Vert\; \texttt{enc\_scalar}(d))$
+3. $h \gets T'.\texttt{squeeze}(64)$
+4. $T.\texttt{absorb}(\texttt{Nonce} \;\Vert\; h)$
+5. $k \gets \texttt{dec\_scalar\_mod}(T.\texttt{squeeze}(\text{expanded\_scalar\_len}))$
+6. If $k = 0$: abort (implementation error; probability $\approx 2^{-253}$).
+
+**Transcript** (where $T_{in}$ is the caller-supplied state):
+
+- $T' = T_{in} \;\Vert\; \texttt{NonceExpand} \;\Vert\; \texttt{enc\_scalar}(d)$
+- $T = T_{in} \;\Vert\; \texttt{Nonce} \;\Vert\; h$
+
+This procedure gives one nonce for one pair $(d, T)$. It meets the second
+requirement of section 1.6.6 only if every prover that uses $d$ derives the
+challenge from $T$ in the same way.
+
+## B.2. Blinding
+
+Generates the Pedersen VRF blinding factor deterministically from the secret
+key and the VRF transcript state, using the nonce procedure (Appendix B.1)
+with a distinct domain separator.
+
+**Linkability warning**: because $b$ is derived deterministically from $(x, T)$,
+two Pedersen VRF proofs with the same secret key, I/O pairs, and additional data
+will produce the same blinding factor $b$ and therefore the same blinded public
+key $\bar{Y} = x \cdot G + b \cdot B$. An observer can detect that both proofs
+originate from the same signer by comparing $\bar{Y}$ values. Applications that
+require unlinkability across repeated proofs on the same inputs should generate
+$b$ as a fresh uniformly random scalar, or use the hedged variant of Appendix
+B.4, rather than this deterministic method.
+
+**Input**:
+
+- $x \in \F$: Secret scalar.
+- $T$: Transcript state (from $\texttt{vrf\_transcript}$, section 4.1 step 1).
+
+**Output**:
+
+- $b \in \F$: Blinding factor scalar.
+
+**Steps**:
+
+1. $T.\texttt{absorb}(\texttt{PedersenBlinding})$
+2. $b \gets \texttt{nonce}(x, T)$ (Appendix B.1)
+
+**Transcript** (where $T_{in}$ is the caller-supplied state):
+
+- $T = T_{in} \;\Vert\; \texttt{PedersenBlinding}$
+
+## B.3. Secret Key Generation
 
 Derives a secret scalar from a 32-byte seed.
 
@@ -861,43 +961,39 @@ Derives a secret scalar from a 32-byte seed.
 3. $T.\texttt{absorb}(seed)$
 4. If $i > 0$: $T.\texttt{absorb}(i)$ where $i$ is encoded as a single octet
 5. $d \gets \texttt{dec\_scalar\_mod}(seed)$
-6. $x \gets \texttt{nonce}(d, T)$
+6. $x \gets \texttt{nonce}(d, T)$ (Appendix B.1)
 7. If $x = 0$: increment $i$ and go to step 2
 8. Return $x$
 
 The seed is absorbed into the transcript and also passed as a scalar to the
-$\texttt{nonce}$ procedure (section 1.6.6), ensuring seed entropy flows through
+$\texttt{nonce}$ procedure (Appendix B.1), ensuring seed entropy flows through
 both the transcript state and the secret scalar input paths.
 
-## A.4. Blinding Factor Generation
+## B.4. Hedging
 
-Generates the Pedersen VRF blinding factor deterministically from the secret
-key and the VRF transcript state, using the nonce function (section 1.6.6)
-with a distinct domain separator.
+Where a random source is available, a prover can add fresh random octets to
+the nonce and blinding transcripts. With a good source, the nonces and the
+blinding factor change in each proof. A fault in one prove run then does not
+give two proofs with one nonce and two challenges, and repeated Pedersen VRF
+proofs on the same inputs are not linkable through $\bar{Y}$. With a broken
+source, the result is a deterministic procedure again.
 
-**Linkability warning**: because $b$ is derived deterministically from $(x, T)$,
-two Pedersen VRF proofs with the same secret key, I/O pairs, and additional data
-will produce the same blinding factor $b$ and therefore the same blinded public
-key $\bar{Y} = x \cdot G + b \cdot B$. An observer can detect that both proofs
-originate from the same signer by comparing $\bar{Y}$ values. Applications that
-require unlinkability across repeated proofs on the same inputs should generate
-$b$ as a fresh uniformly random scalar rather than using this deterministic method.
+The reference implementation hedges as follows, where $\rho$ is 32 fresh random
+octets for each proof and
+$\texttt{hedge}(T) = T.\texttt{clone}()$ followed by
+$\texttt{absorb}(\texttt{NonceHedge} \;\Vert\; \rho)$:
 
-**Input**:
+- Tiny VRF and Thin VRF: $k \gets \texttt{nonce}(x, \texttt{hedge}(T))$ in
+  step 4 of sections 2.1 and 3.1.
+- Pedersen VRF: $b \gets \texttt{blinding}(x, \texttt{hedge}(T))$ in step 2 of
+  section 4.1. Step 6 does not change: $k$ and $k_b$ absorb $\bar{Y}$, which
+  depends on $b$.
 
-- $x \in \F$: Secret scalar.
-- $T$: Transcript state (from $\texttt{vrf\_transcript}$, section 4.1 step 1).
+With a hedged prover, two proofs of one statement are different. An
+application that deduplicates proofs must use the VRF output, not the proof
+octets.
 
-**Output**:
-
-- $b \in \F$: Blinding factor scalar.
-
-**Steps**:
-
-1. $T.\texttt{absorb}(\texttt{PedersenBlinding})$
-2. $b \gets \texttt{nonce}(x, T)$
-
-# Appendix B. Behavior with Zero I/O Pairs
+# Appendix C. Behavior with Zero I/O Pairs
 
 When $n = 0$ no VRF output can be derived, since there are no output points
 to hash. The proof-of-knowledge component, however, remains sound in all
@@ -921,11 +1017,13 @@ schemes: a valid proof still requires knowledge of the secret key $x$.
 Such a proof carries no VRF output. An application that consumes a VRF output
 MUST require $n \geq 1$ at the call site. The schemes do not enforce it.
 
-# Appendix C. Test Vectors
+# Appendix D. Test Vectors
 
 The test vectors in this section were generated using `ark-vrf` version `0.7.0`.
+The proofs use the deterministic procedures of Appendices B.1 and B.2, with no
+hedge randomness.
 
-## C.1. Tiny VRF Test Vectors
+## D.1. Tiny VRF Test Vectors
 
 Schema:
 
@@ -1039,7 +1137,7 @@ d52ea29fddc6c87f38e5d56ef2f5af434f90f28e8e122dd99284076b57d29997,
 9f5f9515507c84924f87b5cf549da8b177879cd2f835f94b91e36543e0cfbb0c,
 ```
 
-## C.2. Thin VRF Test Vectors
+## D.2. Thin VRF Test Vectors
 
 ```
 sk (x): Secret key,
@@ -1151,7 +1249,7 @@ f2f59942f122f9566576ff9cfffbc803f1229881044aa69cca96193106b08c0c,
 74544f931a955eb7f38dab224988f37425b1275b78ed4340f6d5b7c4bc91a60a,
 ```
 
-## C.3. Pedersen VRF Test Vectors
+## D.3. Pedersen VRF Test Vectors
 
 Schema:
 
@@ -1297,7 +1395,7 @@ d59f47aa43f471c63ff9cebbab2aaea14feeeb914a3e1a9589350864f3d7b902,
 40d1a91ac8b287a2b754e9ba05c7c2091e140f0fb40753ebbd2573b6e9d1f514,
 ```
 
-## C.4. Ring VRF Test Vectors
+## D.4. Ring VRF Test Vectors
 
 KZG SRS parameters are derived from Zcash BLS12-381 [powers of tau ceremony](https://zfnd.org/conclusion-of-the-powers-of-tau-ceremony).
 
