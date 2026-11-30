@@ -1425,6 +1425,11 @@ A point with unknown discrete logarithm derived using the
 \texttt{hash\_to\_curve} function as described in Appendix A.2 with
 input the string: \texttt{"ring-padding"}.
 
+When a ring is built from key encodings, each key that
+\(\texttt{dec\_point}\) rejects, and each key that is the identity, MUST
+be replaced with \(\square\). The identity is a valid point, but its
+secret key is 0, so anyone could make a ring proof for its position.
+
 \begin{itemize}
 \item
   Polynomials domain (\(\langle \omega \rangle = \mathbb{D}\))

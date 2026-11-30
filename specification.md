@@ -780,6 +780,11 @@ y &= 308747283132030015086319361196903482394615797703727826600982617174790091153
 A point with unknown discrete logarithm derived using the `hash_to_curve` function
 as described in Appendix A.2 with input the string: `"ring-padding"`.
 
+When a ring is built from key encodings, each key that $\texttt{dec\_point}$
+rejects, and each key that is the identity, MUST be replaced with $\square$.
+The identity is a valid point, but its secret key is 0, so anyone could make a
+ring proof for its position.
+
 - Polynomials domain ($\langle \omega \rangle = \mathbb{D}$) generator:
 $$\footnotesize \omega = 49307615728544765012166121802278658070711169839041683575071795236746050763237$$
 
