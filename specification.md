@@ -1046,7 +1046,6 @@ nonce to the I/O pairs and additional data.
 3. $h \gets T'.\texttt{squeeze}(64)$
 4. $T.\texttt{absorb}(\texttt{Nonce} \;\Vert\; h)$
 5. $k \gets \texttt{dec\_scalar\_mod}(T.\texttt{squeeze}(\text{expanded\_scalar\_len}))$
-6. If $k = 0$: abort (implementation error; probability $\approx 2^{-253}$).
 
 **Transcript** (where $T_{in}$ is the caller-supplied state):
 

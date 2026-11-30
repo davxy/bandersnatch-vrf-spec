@@ -1810,9 +1810,6 @@ binding the nonce to the I/O pairs and additional data.
   \(T.\texttt{absorb}(\texttt{Nonce} \;\Vert\; h)\)
 \item
   \(k \gets \texttt{dec\_scalar\_mod}(T.\texttt{squeeze}(\text{expanded\_scalar\_len}))\)
-\item
-  If \(k = 0\): abort (implementation error; probability
-  \(\approx 2^{-253}\)).
 \end{enumerate}
 
 \textbf{Transcript} (where \(T_{in}\) is the caller-supplied state):

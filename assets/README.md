@@ -93,6 +93,12 @@ The 4 counts three points for blinding plus one point that the proof system
 reserves. The 253 bits carry the blinding factor, and 253 is the bit size of the
 Bandersnatch scalar field modulus.
 
+`ark-vrf` takes the domain from the `min_ring_size` argument of
+`RingContext::new` and `RingSetup::from_pcs_params`: the smallest power of two
+that is at least `min_ring_size + 4 + 253`. Only a `min_ring_size` from 768 to
+1791 gives the domain 2048 of section 5. A smaller value gives a smaller domain:
+8 keys alone give 512 (Appendix D.4).
+
 Section 5 of `specification.md` fixes the domain size to 2048, so the `2-11`
 files match that configuration. The `2-16` files serve larger rings with a larger
 domain. Ring commitments and proofs with such a domain are not compatible with
