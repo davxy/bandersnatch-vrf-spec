@@ -1535,6 +1535,45 @@ same inputs, because \(Ring.verify\) is what binds \(\bar{Y}\) to a
 member of the ring. A \(\top\) from \(Pedersen.verify\) alone proves
 knowledge of an opening of \(\bar{Y}\), not ring membership.
 
+\section{6. Security Considerations}\label{security-considerations}
+
+\textbf{Side channels}: The provers multiply points by the secret
+scalars \(x\), \(k\), \(k_b\) and \(b\) (sections 2.1, 3.1, 4.1 and
+Appendix B), and \(Ring.prove\) builds its polynomials from the prover
+index and \(b\) (section 5.1). Implementations SHOULD make the time and
+the memory access pattern of these operations independent of the secret
+values. A deterministic nonce (Appendix B.1) is the same for the same
+inputs, so an attacker can repeat one measurement many times. A leak of
+a few bits of each of many nonces is enough to recover \(x\).
+
+\textbf{Faults}: A fault in one prove run, for example a wrong
+challenge, gives a proof with the nonce of a correct run and a different
+challenge. With a deterministic nonce, that proof and a correct proof of
+the same statement disclose \(x\) (section 1.6.6), and for Pedersen VRF
+also \(b\). A prover SHOULD verify each proof before it releases it, and
+MUST NOT release a proof that does not verify. A hedged nonce (Appendix
+B.4) also stops this attack.
+
+\textbf{Ring prover index}: The ring prover holds the ring keys and the
+index of the prover (section 5.1). If the key at that index is not
+\(x \cdot G\), \(Ring.prove\) gives a proof that fails
+\(Ring.verify(V, \pi_r, \bar{Y})\) but that is valid for another key
+commitment. Anyone who has the ring can then find which ring key belongs
+to the prover. The rule for faults above applies: such a proof MUST NOT
+be released. A prover SHOULD also check that the key at its index is
+\(x \cdot G\) before it proves.
+
+\textbf{Ring anonymity}: The ring proof hides the prover only if its zk
+rows hold fresh random values. \(Ring.prove\) MUST use the hiding mode
+of \href{https://github.com/davxy/ring-proof-spec}{VG24} {[}5{]}, with
+new random values in the 3 zk rows of each proof. With fixed values, for
+example the zeros of the test vectors (Appendix D.4), the commitment to
+the inner product accumulator depends only on the prover index, and
+anyone who has the ring and the SRS can compute that index.
+Independently of the ring proof, two proofs of one statement by one key
+have the same \(\bar{Y}\) when \(b\) is deterministic (Appendix B.2), so
+an observer can link them.
+
 \section{Appendix A. Suite
 Instantiation}\label{appendix-a.-suite-instantiation}
 
@@ -2361,7 +2400,8 @@ implementation does not reproduce \texttt{ring\_pks\_com} and
 
 The evaluations for the ZK domain items, specifically the evaluations of
 the last three items in the evaluation domain \(\mathbb{D}\), are set to
-0 rather than being randomly generated.
+0 rather than being randomly generated. These proofs are not
+zero-knowledge: they disclose the prover index (section 6).
 
 Schema:
 
