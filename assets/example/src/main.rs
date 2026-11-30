@@ -8,7 +8,7 @@ use ark_vrf::{
 };
 use bandersnatch::{
     AffinePoint, BandersnatchSha512Ell2, Input, Output, PublicKey, RingProof, RingSetup, SecretKey,
-    TinyProof,
+    ThinProof, TinyProof,
 };
 
 const RING_SIZE: usize = 1023;
@@ -19,6 +19,14 @@ const RING_SIZE: usize = 1023;
 struct TinyVrfSignature {
     output: Output,
     proof: TinyProof,
+}
+
+// This is the Thin VRF signature as described in section 1.5
+// of the Bandersnatch VRF specification
+#[derive(CanonicalSerialize, CanonicalDeserialize)]
+struct ThinVrfSignature {
+    output: Output,
+    proof: ThinProof,
 }
 
 // This is the Ring VRF signature as described in section 1.5
@@ -122,6 +130,24 @@ impl Prover {
         signature.serialize_compressed(&mut buf).unwrap();
         buf
     }
+
+    /// Non-Anonymous VRF signature with a Thin VRF proof.
+    ///
+    /// On the same VRF input, it attributes a ring signature to the signer key
+    /// (section 4.3).
+    pub fn thin_vrf_sign(&self, vrf_input_data: &[u8], aux_data: &[u8]) -> Vec<u8> {
+        let input = vrf_input_point(vrf_input_data);
+        let output = self.secret.output(input);
+
+        let io = IoPair { input, output };
+        let proof = self.secret.prove_thin(io, aux_data);
+
+        // Output and Thin Proof bundled together (as per section 1.5)
+        let signature = ThinVrfSignature { output, proof };
+        let mut buf = Vec::new();
+        signature.serialize_compressed(&mut buf).unwrap();
+        buf
+    }
 }
 
 type RingCommitment = ark_vrf::ring::RingCommitment<BandersnatchSha512Ell2>;
@@ -212,6 +238,35 @@ impl Verifier {
         println!(" vrf-output-hash: {}", hex::encode(vrf_output_hash));
         Ok(vrf_output_hash)
     }
+
+    /// Non-Anonymous VRF signature verification with a Thin VRF proof.
+    ///
+    /// On success returns the VRF output hash.
+    pub fn thin_vrf_verify(
+        &self,
+        vrf_input_data: &[u8],
+        aux_data: &[u8],
+        signature: &[u8],
+        signer_key_index: usize,
+    ) -> Result<[u8; 32], ()> {
+        let signature =
+            ThinVrfSignature::deserialize_compressed_exact(signature).map_err(|_| ())?;
+
+        let input = vrf_input_point(vrf_input_data);
+        let output = signature.output;
+
+        let public = &self.ring[signer_key_index];
+        let io = IoPair { input, output };
+        if public.verify_thin(io, aux_data, &signature.proof).is_err() {
+            println!("Thin signature verification failure");
+            return Err(());
+        }
+        println!("Thin signature verified");
+
+        let vrf_output_hash: [u8; 32] = output.hash::<32>();
+        println!(" vrf-output-hash: {}", hex::encode(vrf_output_hash));
+        Ok(vrf_output_hash)
+    }
 }
 
 macro_rules! measure_time {
@@ -295,6 +350,22 @@ fn main() {
 
     // Must match
     assert_eq!(ring_vrf_output_hash, tiny_vrf_output_hash);
+
+    //--- Non anonymous VRF with a Thin VRF proof
+
+    let thin_signature = measure_time! {
+        "thin-vrf-sign",
+        prover.thin_vrf_sign(vrf_input_data, other_aux_data)
+    };
+
+    // A valid signature on the same VRF input attributes the ring signature
+    // to the signer key.
+    let thin_vrf_output_hash = measure_time! {
+        "thin-vrf-verify",
+        verifier.thin_vrf_verify(vrf_input_data, other_aux_data, &thin_signature, prover_key_index).unwrap()
+    };
+
+    assert_eq!(ring_vrf_output_hash, thin_vrf_output_hash);
 
     // We don't need to produce a signature to get the vrf output
     let vrf_output_hash = prover.vrf_output(vrf_input_data);

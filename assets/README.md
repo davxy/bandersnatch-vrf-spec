@@ -113,14 +113,15 @@ workspace, and it is not part of the specification.
     cargo run --release
 
 The program prints the group generator, the blinding base, the accumulator base
-and the ring padding point. Then it signs one input twice over a ring of 1023
-keys, once with the ring VRF and once with the tiny VRF, and it verifies both.
-The two paths give the same VRF output hash, and the program asserts it. The ring
-holds the padding point at two positions, which shows that a padding point can
-replace an unused key.
+and the ring padding point. Then it signs one input three times over a ring of
+1023 keys, with the ring VRF, the tiny VRF and the thin VRF, and it verifies the
+three signatures. The three paths give the same VRF output hash, and the program
+asserts it. The thin VRF signature attributes the ring signature to the signer
+key, as in section 4.3 of `specification.md`. The ring holds the padding point at
+two positions, which shows that a padding point can replace an unused key.
 
-The prover key is hedged (`SecretKey::with_hedged_nonce`), so the proofs of both
-signatures change at each run. The VRF outputs do not change.
+The prover key is hedged (`SecretKey::with_hedged_nonce`), so the proofs of the
+three signatures change at each run. The VRF outputs do not change.
 
 `example/data/` holds a second copy of the two `2-11` files, because the program
 reads the reference string relative to `CARGO_MANIFEST_DIR`.
