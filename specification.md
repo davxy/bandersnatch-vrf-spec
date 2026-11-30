@@ -456,7 +456,9 @@ no honest prover produces.
 
 Multiple Thin VRF proofs can be verified together by combining the
 individual verification equations with random weights (Schwartz-Zippel
-lemma).
+lemma). The weights depend on every value of the combined equation: the
+challenge $c_j$ binds the other values of proof $j$ only at the collision
+resistance of its $\texttt{challenge\_len}$ octets.
 
 **Input**:
 
@@ -480,8 +482,11 @@ lemma).
 
 2. Derive random weights:
    a. $T_w \gets \texttt{new\_transcript}()$
-   b. $T_w.\texttt{absorb}(\texttt{BatchVerify})$
-   c. For each $j$: $T_w.\texttt{absorb}(\texttt{enc\_scalar}(c_j) \;\Vert\; \texttt{enc\_scalar}(s_j))$
+   b. $T_w.\texttt{absorb}(\texttt{ThinVrf} \;\Vert\; \texttt{BatchVerify})$
+   c. For each $j$:
+      - $T_w.\texttt{absorb}(\texttt{enc\_scalar}(c_j) \;\Vert\; \texttt{enc\_scalar}(s_j) \;\Vert\; \texttt{enc\_point}(R_j))$
+      - $T_w.\texttt{absorb}(\texttt{enc\_point}(Y_j) \;\Vert\; \texttt{enc\_64}(M_j))$
+      - For $i = 1, \ldots, M_j$: $T_w.\texttt{absorb}(\texttt{enc\_scalar}(z_{j,i}) \;\Vert\; \texttt{enc\_point}(I_{j,i}) \;\Vert\; \texttt{enc\_point}(O_{j,i}))$, where $(I_{j,i}, O_{j,i})$ is the $i$-th pair of $\overline{io}_j$ and $z_{j,i}$ is its delinearization scalar in step 1c.
 
 3. Check the combined equation:
    $$\sum_{j=0}^{N-1} w_j \cdot (s_j \cdot I_{m,j} - R_j - c_j \cdot O_{m,j}) = \mathcal{O}$$
@@ -490,8 +495,10 @@ lemma).
 **Transcript**:
 
 $\begin{aligned}
-T_w = &\; \texttt{suite\_id} \;\Vert\; \texttt{BatchVerify} \\
-  &\; \Vert\; \texttt{enc\_scalar}(c_0) \;\Vert\; \texttt{enc\_scalar}(s_0) \;\Vert\; \cdots \;\Vert\; \texttt{enc\_scalar}(c_{N-1}) \;\Vert\; \texttt{enc\_scalar}(s_{N-1})
+T_w = &\; \texttt{suite\_id} \;\Vert\; \texttt{ThinVrf} \;\Vert\; \texttt{BatchVerify} \;\Vert\; P_0 \;\Vert\; \cdots \;\Vert\; P_{N-1} \\
+P_j = &\; \texttt{enc\_scalar}(c_j) \;\Vert\; \texttt{enc\_scalar}(s_j) \;\Vert\; \texttt{enc\_point}(R_j) \;\Vert\; \texttt{enc\_point}(Y_j) \;\Vert\; \texttt{enc\_64}(M_j) \\
+  &\; \Vert\; \texttt{enc\_scalar}(z_{j,1}) \;\Vert\; \texttt{enc\_point}(I_{j,1}) \;\Vert\; \texttt{enc\_point}(O_{j,1}) \;\Vert\; \cdots \\
+  &\; \Vert\; \texttt{enc\_scalar}(z_{j,M_j}) \;\Vert\; \texttt{enc\_point}(I_{j,M_j}) \;\Vert\; \texttt{enc\_point}(O_{j,M_j})
 \end{aligned}$
 
 
@@ -616,7 +623,8 @@ corresponding secret key.
 Multiple Pedersen VRF proofs can be verified together by combining the
 individual verification equations with random weights (Schwartz-Zippel
 lemma). Each proof contributes two equations (VRF correctness and Pedersen
-commitment correctness), each weighted by an independent random scalar.
+commitment correctness), each weighted by an independent random scalar. As in
+section 3.3, the weights depend on every value of the combined equations.
 
 **Input**:
 
@@ -640,8 +648,11 @@ commitment correctness), each weighted by an independent random scalar.
 
 2. Derive random weights:
    a. $T_w \gets \texttt{new\_transcript}()$
-   b. $T_w.\texttt{absorb}(\texttt{BatchVerify})$
-   c. For each $j$: $T_w.\texttt{absorb}(\texttt{enc\_scalar}(c_j) \;\Vert\; \texttt{enc\_scalar}(s_j) \;\Vert\; \texttt{enc\_scalar}(s_{b,j}))$
+   b. $T_w.\texttt{absorb}(\texttt{PedersenVrf} \;\Vert\; \texttt{BatchVerify})$
+   c. For each $j$:
+      - $T_w.\texttt{absorb}(\texttt{enc\_scalar}(c_j) \;\Vert\; \texttt{enc\_scalar}(s_j) \;\Vert\; \texttt{enc\_scalar}(s_{b,j}))$
+      - $T_w.\texttt{absorb}(\texttt{enc\_point}(\bar{Y}_j) \;\Vert\; \texttt{enc\_point}(R_j) \;\Vert\; \texttt{enc\_point}(O_{k,j}))$
+      - $T_w.\texttt{absorb}(\texttt{enc\_point}(I_{m,j}) \;\Vert\; \texttt{enc\_point}(O_{m,j}))$
 
 3. Check the combined equations:
    $$\sum_{j=0}^{N-1} t_j \cdot (O_{k,j} + c_j \cdot O_{m,j} - s_j \cdot I_{m,j}) + u_j \cdot (R_j + c_j \cdot \bar{Y}_j - s_j \cdot G - s_{b,j} \cdot B) = \mathcal{O}$$
@@ -652,10 +663,9 @@ commitment correctness), each weighted by an independent random scalar.
 **Transcript**:
 
 $\begin{aligned}
-T_w = &\; \texttt{suite\_id} \;\Vert\; \texttt{BatchVerify} \\
-  &\; \Vert\; \texttt{enc\_scalar}(c_0) \;\Vert\; \texttt{enc\_scalar}(s_0) \;\Vert\; \texttt{enc\_scalar}(s_{b,0}) \\
-  &\; \Vert\; \cdots \\
-  &\; \Vert\; \texttt{enc\_scalar}(c_{N-1}) \;\Vert\; \texttt{enc\_scalar}(s_{N-1}) \;\Vert\; \texttt{enc\_scalar}(s_{b,N-1})
+T_w = &\; \texttt{suite\_id} \;\Vert\; \texttt{PedersenVrf} \;\Vert\; \texttt{BatchVerify} \;\Vert\; P_0 \;\Vert\; \cdots \;\Vert\; P_{N-1} \\
+P_j = &\; \texttt{enc\_scalar}(c_j) \;\Vert\; \texttt{enc\_scalar}(s_j) \;\Vert\; \texttt{enc\_scalar}(s_{b,j}) \\
+  &\; \Vert\; \texttt{enc\_point}(\bar{Y}_j) \;\Vert\; \texttt{enc\_point}(R_j) \;\Vert\; \texttt{enc\_point}(O_{k,j}) \;\Vert\; \texttt{enc\_point}(I_{m,j}) \;\Vert\; \texttt{enc\_point}(O_{m,j})
 \end{aligned}$
 
 # 5. Ring VRF
