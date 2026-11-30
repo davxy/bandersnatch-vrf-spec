@@ -41,7 +41,7 @@ random proof cannot serve as a test vector.
 
 The shipped ring vectors come from a prover with blinding off. The zk rows hold
 zeros in place of random values. `ark-vrf` exposes this as
-`RingContext::new_without_blinding`. Appendix D.4 of `specification.md` records
+`RingContext::new_insecure`. Appendix D.4 of `specification.md` records
 the same fact.
 
 The result:
