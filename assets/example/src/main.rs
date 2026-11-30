@@ -13,15 +13,15 @@ use bandersnatch::{
 
 const RING_SIZE: usize = 1023;
 
-// This is the IETF `Prove` procedure output as described in section 2.2
+// This is the Tiny VRF signature as described in section 1.5
 // of the Bandersnatch VRF specification
 #[derive(CanonicalSerialize, CanonicalDeserialize)]
-struct IetfVrfSignature {
+struct TinyVrfSignature {
     output: Output,
     proof: TinyProof,
 }
 
-// This is the IETF `Prove` procedure output as described in section 4.2
+// This is the Ring VRF signature as described in section 1.5
 // of the Bandersnatch VRF specification
 #[derive(CanonicalSerialize, CanonicalDeserialize)]
 struct RingVrfSignature {
@@ -54,7 +54,7 @@ fn seed_from_index(idx: usize) -> [u8; 32] {
     seed
 }
 
-// Construct VRF Input Point from arbitrary data (section 1.2)
+// Construct VRF Input Point from arbitrary data (section 1.6.2)
 fn vrf_input_point(vrf_input_data: &[u8]) -> Input {
     Input::new(vrf_input_data).unwrap()
 }
@@ -98,7 +98,7 @@ impl Prover {
         let io = IoPair { input, output };
         let proof = self.secret.prove_ring(io, aux_data, &prover);
 
-        // Output and Ring Proof bundled together (as per section 2.2)
+        // Output and Ring Proof bundled together (as per section 1.5)
         let signature = RingVrfSignature { output, proof };
         let mut buf = Vec::new();
         signature.serialize_compressed(&mut buf).unwrap();
@@ -109,15 +109,15 @@ impl Prover {
     ///
     /// Used for ticket claiming during block production.
     /// Not used with Safrole test vectors.
-    pub fn ietf_vrf_sign(&self, vrf_input_data: &[u8], aux_data: &[u8]) -> Vec<u8> {
+    pub fn tiny_vrf_sign(&self, vrf_input_data: &[u8], aux_data: &[u8]) -> Vec<u8> {
         let input = vrf_input_point(vrf_input_data);
         let output = self.secret.output(input);
 
         let io = IoPair { input, output };
         let proof = self.secret.prove_tiny(io, aux_data);
 
-        // Output and IETF Proof bundled together (as per section 2.2)
-        let signature = IetfVrfSignature { output, proof };
+        // Output and Tiny Proof bundled together (as per section 1.5)
+        let signature = TinyVrfSignature { output, proof };
         let mut buf = Vec::new();
         signature.serialize_compressed(&mut buf).unwrap();
         buf
@@ -184,7 +184,7 @@ impl Verifier {
     /// Not used with Safrole test vectors.
     ///
     /// On success returns the VRF output hash.
-    pub fn ietf_vrf_verify(
+    pub fn tiny_vrf_verify(
         &self,
         vrf_input_data: &[u8],
         aux_data: &[u8],
@@ -192,7 +192,7 @@ impl Verifier {
         signer_key_index: usize,
     ) -> Result<[u8; 32], ()> {
         let signature =
-            IetfVrfSignature::deserialize_compressed_exact(signature).map_err(|_| ())?;
+            TinyVrfSignature::deserialize_compressed_exact(signature).map_err(|_| ())?;
 
         let input = vrf_input_point(vrf_input_data);
         let output = signature.output;
@@ -200,10 +200,10 @@ impl Verifier {
         let public = &self.ring[signer_key_index];
         let io = IoPair { input, output };
         if public.verify_tiny(io, aux_data, &signature.proof).is_err() {
-            println!("Ring signature verification failure");
+            println!("Tiny signature verification failure");
             return Err(());
         }
-        println!("Ietf signature verified");
+        println!("Tiny signature verified");
 
         // This is the actual value used as ticket-id/score
         // NOTE: as far as vrf_input_data is the same, this matches the one produced
@@ -282,21 +282,21 @@ fn main() {
 
     // Prover signs the same vrf-input data (we want the output to match)
     // But different aux data.
-    let ietf_signature = measure_time! {
-        "ietf-vrf-sign",
-        prover.ietf_vrf_sign(vrf_input_data, other_aux_data)
+    let tiny_signature = measure_time! {
+        "tiny-vrf-sign",
+        prover.tiny_vrf_sign(vrf_input_data, other_aux_data)
     };
 
     // Verifier checks the signature knowing the signer identity.
-    let ietf_vrf_output_hash = measure_time! {
-        "ietf-vrf-verify",
-        verifier.ietf_vrf_verify(vrf_input_data, other_aux_data, &ietf_signature, prover_key_index).unwrap()
+    let tiny_vrf_output_hash = measure_time! {
+        "tiny-vrf-verify",
+        verifier.tiny_vrf_verify(vrf_input_data, other_aux_data, &tiny_signature, prover_key_index).unwrap()
     };
 
     // Must match
-    assert_eq!(ring_vrf_output_hash, ietf_vrf_output_hash);
+    assert_eq!(ring_vrf_output_hash, tiny_vrf_output_hash);
 
     // We don't need to produce a signature to get the vrf output
     let vrf_output_hash = prover.vrf_output(vrf_input_data);
-    assert_eq!(vrf_output_hash, ietf_vrf_output_hash);
+    assert_eq!(vrf_output_hash, tiny_vrf_output_hash);
 }
