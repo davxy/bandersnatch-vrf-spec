@@ -2,9 +2,12 @@ use ark_vrf::reexports::{
     ark_ec::AffineRepr,
     ark_serialize::{self, CanonicalDeserialize, CanonicalSerialize},
 };
-use ark_vrf::{pedersen::PedersenSuite, ring::RingSuite, suites::bandersnatch, VrfIo};
+use ark_vrf::{
+    CanonicalDeserializeExact, IoPair, pedersen::PedersenSuite, ring::RingSuite,
+    suites::bandersnatch,
+};
 use bandersnatch::{
-    AffinePoint, BandersnatchSha512Ell2, Input, Output, Public, RingProof, RingSetup, Secret,
+    AffinePoint, BandersnatchSha512Ell2, Input, Output, PublicKey, RingProof, RingSetup, SecretKey,
     TinyProof,
 };
 
@@ -59,15 +62,15 @@ fn vrf_input_point(vrf_input_data: &[u8]) -> Input {
 // Prover actor.
 struct Prover {
     pub prover_idx: usize,
-    pub secret: Secret,
-    pub ring: Vec<Public>,
+    pub secret: SecretKey,
+    pub ring: Vec<PublicKey>,
 }
 
 impl Prover {
-    pub fn new(ring: Vec<Public>, prover_idx: usize) -> Self {
+    pub fn new(ring: Vec<PublicKey>, prover_idx: usize) -> Self {
         Self {
             prover_idx,
-            secret: Secret::from_seed(seed_from_index(prover_idx)),
+            secret: SecretKey::from_seed(seed_from_index(prover_idx)),
             ring,
         }
     }
@@ -92,7 +95,7 @@ impl Prover {
         let prover = setup
             .ring_context()
             .ring_prover(prover_key, self.prover_idx);
-        let io = VrfIo { input, output };
+        let io = IoPair { input, output };
         let proof = self.secret.prove_ring(io, aux_data, &prover);
 
         // Output and Ring Proof bundled together (as per section 2.2)
@@ -110,7 +113,7 @@ impl Prover {
         let input = vrf_input_point(vrf_input_data);
         let output = self.secret.output(input);
 
-        let io = VrfIo { input, output };
+        let io = IoPair { input, output };
         let proof = self.secret.prove_tiny(io, aux_data);
 
         // Output and IETF Proof bundled together (as per section 2.2)
@@ -126,11 +129,11 @@ type RingCommitment = ark_vrf::ring::RingCommitment<BandersnatchSha512Ell2>;
 // Verifier actor.
 struct Verifier {
     pub commitment: RingCommitment,
-    pub ring: Vec<Public>,
+    pub ring: Vec<PublicKey>,
 }
 
 impl Verifier {
-    fn new(ring: Vec<Public>) -> Self {
+    fn new(ring: Vec<PublicKey>) -> Self {
         let verifier_key = ring_setup().verifier_key(&ring).unwrap();
         let commitment = verifier_key.commitment();
         Self { ring, commitment }
@@ -147,7 +150,8 @@ impl Verifier {
         aux_data: &[u8],
         signature: &[u8],
     ) -> Result<[u8; 32], ()> {
-        let signature = RingVrfSignature::deserialize_compressed(signature).unwrap();
+        let signature =
+            RingVrfSignature::deserialize_compressed_exact(signature).map_err(|_| ())?;
 
         let input = vrf_input_point(vrf_input_data);
         let output = signature.output;
@@ -161,7 +165,7 @@ impl Verifier {
         // In other words, we prefer computing the commitment once, when the keyset changes.
         let verifier_key = setup.verifier_key_from_commitment(self.commitment.clone());
         let verifier = setup.ring_context().ring_verifier(verifier_key);
-        let io = VrfIo { input, output };
+        let io = IoPair { input, output };
         if signature.proof.verify(io, aux_data, &verifier).is_err() {
             println!("Ring signature verification failure");
             return Err(());
@@ -187,13 +191,14 @@ impl Verifier {
         signature: &[u8],
         signer_key_index: usize,
     ) -> Result<[u8; 32], ()> {
-        let signature = IetfVrfSignature::deserialize_compressed(signature).unwrap();
+        let signature =
+            IetfVrfSignature::deserialize_compressed_exact(signature).map_err(|_| ())?;
 
         let input = vrf_input_point(vrf_input_data);
         let output = signature.output;
 
         let public = &self.ring[signer_key_index];
-        let io = VrfIo { input, output };
+        let io = IoPair { input, output };
         if public.verify_tiny(io, aux_data, &signature.proof).is_err() {
             println!("Ring signature verification failure");
             return Err(());
@@ -242,13 +247,13 @@ fn main() {
     print_points();
 
     let mut ring: Vec<_> = (0..RING_SIZE)
-        .map(|i| Secret::from_seed(seed_from_index(i)).public())
+        .map(|i| SecretKey::from_seed(seed_from_index(i)).public_key())
         .collect();
     let prover_key_index = 3;
 
     // Any key can be replaced with the padding point
-    ring[2] = Public::padding();
-    ring[7] = Public::padding();
+    ring[2] = PublicKey::padding();
+    ring[7] = PublicKey::padding();
 
     let prover = Prover::new(ring.clone(), prover_key_index);
     let verifier = Verifier::new(ring);
