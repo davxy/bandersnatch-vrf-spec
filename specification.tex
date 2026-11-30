@@ -306,11 +306,11 @@ The encodings of this suite are given in Appendix A.3.
   Every point and scalar that a procedure receives from an untrusted
   source (e.g. another party) MUST be decoded with
   \(\texttt{dec\_point}\) or \(\texttt{dec\_scalar}\): public keys, VRF
-  output points, proof fields and the revealed blinding factor (section
-  4.3). The Tiny VRF challenge \(c\) has its own encoding (section 2).
-  If a decoder outputs ``INVALID'', the procedure MUST output \(\bot\).
-  \(\texttt{dec\_scalar\_mod}\) MUST NOT be used for these values: it is
-  only for transcript output and key seeds.
+  output points and proof fields. The Tiny VRF challenge \(c\) has its
+  own encoding (section 2). If a decoder outputs ``INVALID'', the
+  procedure MUST output \(\bot\). \(\texttt{dec\_scalar\_mod}\) MUST NOT
+  be used for these values: it is only for transcript output and key
+  seeds.
 \item
   The VRF input points MUST NOT be taken from an untrusted source. The
   verifier MUST derive them from the input data (section 1.6.2).
@@ -1039,9 +1039,9 @@ anonymized ring proofs.
 
 The scheme proves that the output has been generated with a secret key
 associated with a blinded public key (instead of the public key). The
-blinded public key is a cryptographic commitment to the public key, and
-it can be unblinded to prove that the output of the VRF corresponds to
-the public key of the signer.
+blinded public key is a cryptographic commitment to the public key. The
+signer can later prove that the output of the VRF corresponds to its
+public key (section 4.3).
 
 This specification mostly follows the design proposed by
 \href{https://eprint.iacr.org/2023/002}{BCHSV23} {[}2{]} in section 4
@@ -1176,11 +1176,19 @@ the identity for every honest proof with \(n = 0\), where
 \(I_m = \mathcal{O}\) (see Appendix C). A verifier that rejects these
 values diverges from one that does not.
 
-\subsection{4.3. Unblinding}\label{unblinding}
+\subsection{4.3. Attribution}\label{attribution}
 
-Links a Pedersen VRF proof to a specific public key. The prover reveals
-the blinding factor \(b\), and the verifier checks that the proof is
-valid and that its committed key opens to the claimed public key.
+Links a Pedersen VRF proof to a public key \(Y\). The holder of the
+secret key \(x\) of \(Y\) makes a Thin VRF proof (section 3) under \(Y\)
+on the same I/O pairs. The Thin VRF proof shows \(O_i = x \cdot I_i\)
+for the key of \(Y\), and the Pedersen VRF proof shows the same outputs
+for the key in \(\bar{Y}\), so the two keys are equal. The blinding
+factor \(b\) stays secret.
+
+A Tiny VRF proof (section 2) gives the same result: use \(Tiny.prove\)
+and \(Tiny.verify\) in place of \(Thin.prove\) and \(Thin.verify\). This
+section uses Thin VRF because a verifier can check many Thin VRF proofs
+in one batch (section 3.3).
 
 \textbf{Input}:
 
@@ -1190,14 +1198,19 @@ valid and that its committed key opens to the claimed public key.
   \(\overline{io} \in (\bold{G}\times \bold{G})^n\): VRF input/output
   pairs.
 \item
-  \(ad \in \bold{\Sigma}^*\): Additional data octet-string.
+  \(ad \in \bold{\Sigma}^*\): Additional data octet-string of the
+  Pedersen VRF proof.
 \item
   \(\pi = (\bar{Y}, R, O_k, s, s_b) \in (\bold{G}, \bold{G}, \bold{G}, \bold{F}, \bold{F})\):
   Pedersen proof.
 \item
-  \(b \in \bold{F}\): Blinding factor revealed by the prover.
-\item
   \(Y \in \bold{G}\): Claimed public key.
+\item
+  \(ad_a \in \bold{\Sigma}^*\): Additional data octet-string of the Thin
+  VRF proof.
+\item
+  \(\pi_a = (R_a, s_a) \in (\bold{G}, \bold{F})\): Thin VRF proof
+  \(Thin.prove(x, \overline{io}, ad_a)\) (section 3.1).
 \end{itemize}
 
 \textbf{Output}:
@@ -1215,23 +1228,25 @@ valid and that its committed key opens to the claimed public key.
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  Validate \(Y\) and \(\bar{Y}\)
-  \(\in \bold{G}\setminus \{\mathcal{O}\}\), output \(\bot\) if either
-  is invalid or the identity.
+  If \(n = 0\): output \(\bot\).
 \item
   \(\theta_0 \gets Pedersen.verify(\overline{io}, ad, \pi)\) (section
   4.2)
 \item
-  \(\theta_1 \gets \top \text{ if } \bar{Y} = Y + b \cdot B \text{ else } \bot\)
+  \(\theta_1 \gets Thin.verify(Y, \overline{io}, ad_a, \pi_a)\) (section
+  3.2)
 \item
   \(\theta \gets \theta_0 \land \theta_1\)
 \end{enumerate}
 
-The verifier MUST NOT accept the association unless step 2 outputs
-\(\top\) for the same \((\overline{io}, ad, \pi)\) that supplied
-\(\bar{Y}\). Step 3 on its own is not evidence of authorship: any party
-can compute \(\bar{Y} = Y + b \cdot B\) for a public key \(Y\) it does
-not control, without knowledge of the corresponding secret key.
+With \(n = 0\), no output links the two proofs (Appendix C). The
+application chooses \(ad_a\), for example to name the context of the
+attribution. It can be equal to \(ad\).
+
+The prover MUST NOT reveal \(b\). It is the whole witness of the ring
+proof (section 5.1), and an opening \(\bar{Y} = Y + b \cdot B\) does not
+show that the holder of \(Y\) made the proof: every
+\(Y' = \bar{Y} - b' \cdot B\) has an opening.
 
 \subsection{4.4. Batch Verify}\label{batch-verify-1}
 
@@ -1535,9 +1550,9 @@ and \(Ring.verify\) are defined in
 \end{enumerate}
 
 Note: to attribute a ring signature to a public key, apply the
-unblinding procedure of section 4.3 to \(\pi_p\). The verifier MUST NOT
-accept that attribution unless this procedure outputs \(\top\) for the
-same inputs, because \(Ring.verify\) is what binds \(\bar{Y}\) to a
+attribution procedure of section 4.3 to \(\pi_p\). The verifier MUST NOT
+accept that attribution unless the procedure above outputs \(\top\) for
+the same inputs, because \(Ring.verify\) is what binds \(\bar{Y}\) to a
 member of the ring. A \(\top\) from \(Pedersen.verify\) alone proves
 knowledge of an opening of \(\bar{Y}\), not ring membership.
 
